@@ -1,0 +1,51 @@
+name: Build Java 8 JAR
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build downgraded Java 8 JAR
+        run: ./gradlew finalJava8Jar --no-daemon
+
+      - name: Verify all bytecode is Java 8 (major <= 52)
+        run: |
+          python3 - << 'EOF'
+          import glob, struct, sys, zipfile
+          jars = sorted(glob.glob("build/libs/*-java8.jar"))
+          if not jars:
+              sys.exit("No *-java8.jar found in build/libs/")
+          for jar in jars:
+              with zipfile.ZipFile(jar) as zf:
+                  majors = [
+                      struct.unpack(">IHH", zf.read(info.filename)[:8])[2]
+                      for info in zf.infolist()
+                      if info.filename.endswith(".class")
+                  ]
+              print(f"{jar}: classes={len(majors)}, max_major={max(majors)}")
+              assert max(majors) <= 52, f"Bytecode major version {max(majors)} > 52!"
+          EOF
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: diorama-1.12.2-forge-java8
+          path: build/libs/*-java8.jar
