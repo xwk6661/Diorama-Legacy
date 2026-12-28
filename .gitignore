@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# Minecraft / Forge runtime
+run/
+eclipse/
+*.log
+hs_err_pid*.log
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db

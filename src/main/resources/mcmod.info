@@ -1,0 +1,13 @@
+[
+{
+  "modid": "diorama",
+  "name": "Diorama Legacy",
+  "description": "A minimap and world map drawn at an angle, like a model of your world on a table. Unofficial Minecraft 1.12.2 Forge backport.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "url": "https://github.com/xwk6661/Diorama-Legacy",
+  "authorList": ["xwk6661", "SunkenInTime"],
+  "credits": "Original Diorama by SunkenInTime (MIT); 1.7.10 legacy architecture inspired by wufe8/diorama",
+  "logoFile": "assets/diorama/icon.png"
+}
+]
