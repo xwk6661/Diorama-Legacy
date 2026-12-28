@@ -518,7 +518,7 @@ public final class TileBaker {
 			this.surfaceY = (float) y;
 			return;
 		}
-		this.albedo(waterId, x, bz, true);
+		this.albedo(waterId, x, by, bz, true);
 		this.surfaceShaded = 0;
 		if (this.cave) {
 			this.surfaceLight = this.waterLight(x, by, bz, y);
@@ -1034,7 +1034,7 @@ public final class TileBaker {
 						break;
 					}
 					float w = kind == Looks.PLANT ? 0.4F : 0.25F;
-					this.albedo(id, x, bz, true);
+					this.albedo(id, x, by, bz, true);
 					overR += through * w * this.albedoR;
 					overG += through * w * this.albedoG;
 					overB += through * w * this.albedoB;
@@ -1094,19 +1094,19 @@ public final class TileBaker {
 	float albedoB;
 
 	/** Sets {@code albedo*} to the block's linear colour for its top or front face at this column. */
-	void albedo(int id, int x, int z, boolean top) {
+	void albedo(int id, int x, int y, int z, boolean top) {
 		Looks l = this.looks;
 		int base = top ? l.top[id] : l.side[id];
 		int tinted = top ? l.topTinted[id] : l.sideTinted[id];
 		float w = top ? l.topTintWeight[id] : l.sideTintWeight[id];
-		int tint = this.tint(id, x, z);
+		int tint = this.tint(id, x, y, z);
 		float bw = 1 - w;
 		this.albedoR = SRGB_TO_LINEAR[(base >> 16) & 0xFF] * bw + SRGB_TO_LINEAR[(tinted >> 16) & 0xFF] * SRGB_TO_LINEAR[(tint >> 16) & 0xFF] * w;
 		this.albedoG = SRGB_TO_LINEAR[(base >> 8) & 0xFF] * bw + SRGB_TO_LINEAR[(tinted >> 8) & 0xFF] * SRGB_TO_LINEAR[(tint >> 8) & 0xFF] * w;
 		this.albedoB = SRGB_TO_LINEAR[base & 0xFF] * bw + SRGB_TO_LINEAR[tinted & 0xFF] * SRGB_TO_LINEAR[tint & 0xFF] * w;
 	}
 
-	private int tint(int id, int x, int z) {
+	private int tint(int id, int x, int y, int z) {
 		byte kind = this.looks.tint[id];
 		if (kind == Looks.TINT_NONE) {
 			int constant = this.looks.constantTint[id];
@@ -1115,6 +1115,9 @@ public final class TileBaker {
 		ChunkSnapshot snapshot = this.reader.snapshot(x, z);
 		if (snapshot == null) {
 			return 0xFFFFFF;
+		}
+		if (kind == Looks.TINT_OWN) {
+			return snapshot.ownTint(x, y, z);
 		}
 		int i = ((z & 15) << 4) | (x & 15);
 		ChunkSnapshot.Tints tints = snapshot.bakeTints();
@@ -1128,7 +1131,7 @@ public final class TileBaker {
 	}
 
 	private void shade(int id, int x, int by, int bz, double fx, double hitY, double hitZ, boolean top, boolean partial, int sample) {
-		this.albedo(id, x, bz, top);
+		this.albedo(id, x, by, bz, top);
 		float variation = this.style.blockVariation();
 		if (variation > 0) {
 			// A fixed per-block nudge in brightness, so a field of one block isn't a flat sheet.
@@ -1246,7 +1249,7 @@ public final class TileBaker {
 	}
 
 	private void mixWater(int waterId, int x, int by, int bz, double u, double y0, double z0, double tEntry, double tHit, int sample) {
-		this.albedo(waterId, x, bz, true);
+		this.albedo(waterId, x, by, bz, true);
 		float wr = this.albedoR;
 		float wg = this.albedoG;
 		float wb = this.albedoB;

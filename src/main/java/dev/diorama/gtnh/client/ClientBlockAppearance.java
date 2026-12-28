@@ -49,6 +49,8 @@ import dev.diorama.gtnh.capture.GrassContext;
 import dev.diorama.gtnh.capture.LegacyLeaves;
 import dev.diorama.gtnh.capture.OpaquePng;
 import dev.diorama.gtnh.capture.WaterPng;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import net.minecraft.world.World;
 
 /**
  * Client-thread block appearance preparation for Minecraft 1.12.2 supporting partial block shapes,
@@ -62,6 +64,8 @@ public final class ClientBlockAppearance {
     private final BooleanSupplier generationCurrent;
     private final PreparedBlockLooks looks;
     private final LegacyTintProbe tintProbe = new LegacyTintProbe();
+    private final Int2IntOpenHashMap ownTintIndices = new Int2IntOpenHashMap();
+    private final BlockPos.MutableBlockPos ownTintPos = new BlockPos.MutableBlockPos();
     private boolean active = true;
 
     public ClientBlockAppearance(Object session, int capacity, BooleanSupplier generationCurrent) {
@@ -71,6 +75,7 @@ public final class ClientBlockAppearance {
         this.resources = this.minecraft.getResourceManager();
         this.atlas = this.minecraft.getTextureMapBlocks();
         this.looks = new PreparedBlockLooks(session, capacity);
+        this.ownTintIndices.defaultReturnValue(-1);
         if (!this.current()) throw new IllegalStateException("Appearance resource epoch is not ready");
     }
 
@@ -143,6 +148,23 @@ public final class ClientBlockAppearance {
             return state;
         } catch (RuntimeException ignored) {
             return block.getDefaultState();
+        }
+    }
+
+    public int sampleOwnTint(int rawId, int metadata, int worldX, int worldY, int worldZ, int lookId, @Nullable World world) {
+        if (!this.current() || world == null) return 0xFFFFFF;
+        int tintIndex = this.ownTintIndices.get(lookId);
+        if (tintIndex < 0) return 0xFFFFFF;
+        Block block = Block.getBlockById(rawId);
+        if (block == null) return 0xFFFFFF;
+        IBlockState state = safeState(block, metadata);
+        if (state == null) return 0xFFFFFF;
+        try {
+            this.ownTintPos.setPos(worldX, worldY, worldZ);
+            int rgb = this.minecraft.getBlockColors().colorMultiplier(state, world, this.ownTintPos, tintIndex);
+            return rgb == -1 ? 0xFFFFFF : (rgb & 0xFFFFFF);
+        } catch (RuntimeException | Error ignored) {
+            return 0xFFFFFF;
         }
     }
 
@@ -284,7 +306,7 @@ public final class ClientBlockAppearance {
             emission = 0;
         }
 
-        return this.looks.blockFaces(
+        int id = this.looks.blockFaces(
             rawId,
             metadata,
             kind,
@@ -294,6 +316,10 @@ public final class ClientBlockAppearance {
             tint.constant,
             emission,
             boxes);
+        if (id >= 0 && tint.kind == Looks.TINT_OWN && probeIndex >= 0) {
+            this.ownTintIndices.put(id, probeIndex);
+        }
+        return id;
     }
 
     private void accumulateQuads(@Nullable List<BakedQuad> quads, FaceColor target,

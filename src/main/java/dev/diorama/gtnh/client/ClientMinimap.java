@@ -637,9 +637,11 @@ public final class ClientMinimap {
                 if (entry.dirty.isEmpty()) entry.clearDirtyTimestamps();
             }
             if (frame.detail() != null && frame.detail() != entry.pixels) {
-                entry.pixels = entry.pixels == null
+                int[] merged = entry.pixels == null
                     ? frame.detail()
                     : PreviewTileStore.retain(entry.pixels, frame.detail());
+                entry.pixels = merged;
+                entry.mips = merged == frame.detail() ? frame.mips() : null;
                 entry.savePending = persistent && !key.isCave();
                 if (bake.patches == null) entry.pendingUpload = null;
                 else if (entry.pendingUpload != null) entry.pendingUpload.or(bake.patches);
@@ -693,6 +695,7 @@ public final class ClientMinimap {
         if (merged != tile.pixels) {
             tile.revision++;
             tile.pixels = merged;
+            tile.mips = null;
             tile.pendingUpload = null;
         }
         if (tile.blockLight == null && result.blockLight() != null) {
@@ -735,6 +738,7 @@ public final class ClientMinimap {
             }
             parent.children = children;
             parent.pixels = pixels;
+            parent.mips = null;
             byte[] ovLight = BlockLight.overview(childLights, children);
             if (ovLight != null) parent.blockLight = ovLight;
             return;
@@ -1031,7 +1035,8 @@ public final class ClientMinimap {
                     && tile.pendingUpload == mask
                     && tile.revision == revision);
             if (ok) {
-                uploadMipLevels(id, pixels, Projection.TILE_PIXELS, anaglyph, false, true);
+                uploadMipLevels(id, pixels, tile.mips, Projection.TILE_PIXELS, anaglyph, false, true);
+                tile.mips = null;
                 tile.uploaded = pixels;
                 tile.pendingUpload = new BitSet();
                 textureGeneration++;
@@ -1073,7 +1078,8 @@ public final class ClientMinimap {
             if (fresh) {
                 initTileTextureParams(glId, edge);
             }
-            uploadMipLevels(glId, scratch, edge, anaglyph, true, !fresh);
+            uploadMipLevels(glId, scratch, tile.mips, edge, anaglyph, true, !fresh);
+            tile.mips = null;
             tile.id = glId;
             if (fresh) tile.lastMagCrisp = 0;
             tile.uploaded = scratch;
@@ -1140,14 +1146,21 @@ public final class ClientMinimap {
      * Uploads level 0 (optional) and CPU alpha-weighted mipmaps (levels 1..5) using glTexSubImage2D
      * whenever the texture storage is already allocated, avoiding driver storage reallocation.
      */
-    private static void uploadMipLevels(int glId, int[] abgr, int size, boolean anaglyph,
-        boolean includeBase, boolean subImage) {
+    private static void uploadMipLevels(int glId, int[] abgr, int @Nullable [][] prebuiltMips,
+        int size, boolean anaglyph, boolean includeBase, boolean subImage) {
         if (glId <= 0) return;
         GlStateManager.bindTexture(glId);
         boolean canMip = size >= (1 << (Mipmaps.LEVELS - 1))
             && (size & (size - 1)) == 0
             && GLContext.getCapabilities().OpenGL12;
-        int[][] chain = canMip ? Mipmaps.build(abgr, size) : new int[][] { abgr };
+        int[][] chain;
+        if (!canMip) {
+            chain = new int[][] { abgr };
+        } else if (prebuiltMips != null && prebuiltMips.length == Mipmaps.LEVELS && prebuiltMips[0] == abgr) {
+            chain = prebuiltMips;
+        } else {
+            chain = Mipmaps.build(abgr, size);
+        }
         int startLevel = includeBase ? 0 : 1;
         int endLevel = canMip ? Mipmaps.LEVELS : (includeBase ? 1 : 0);
         if (startLevel >= endLevel) return;
@@ -1342,6 +1355,7 @@ public final class ClientMinimap {
         private long lastDirtyAtMs = -1L;
         private long revision;
         private int @Nullable [] pixels;
+        private int @Nullable [][] mips;
         private int @Nullable [] uploaded;
         private int[] @Nullable [] children = new int[4][];
         private @Nullable BitSet pendingUpload;
@@ -1360,6 +1374,7 @@ public final class ClientMinimap {
             id = -1;
             lightId = -1;
             lastMagCrisp = -1;
+            mips = null;
             uploaded = null;
             uploadedLight = null;
             pendingUpload = null;

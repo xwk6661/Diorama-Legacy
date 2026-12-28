@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 import dev.diorama.Facing;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 
 /**
  * Prepared numeric CPU input, not a capture of a live Minecraft chunk.
@@ -42,6 +43,7 @@ public final class ChunkSnapshot {
     private final @Nullable AtomicReferenceArray<ChunkSnapshot> turnedViews;
     private volatile @Nullable Tints tints;
     private @Nullable Supplier<Tints> lazyTints;
+    private final @Nullable Int2IntOpenHashMap ownTints;
 
     private static final int[][] TURNED_COLUMNS = new int[4][];
 
@@ -95,13 +97,15 @@ public final class ChunkSnapshot {
         this.facing = Facing.NORTH;
         this.base = null;
         this.turnedViews = new AtomicReferenceArray<>(4);
+        this.ownTints = null;
     }
 
     /** Zero-copy internal constructor taking already-owned arrays and optional lazy tint supplier. */
     private ChunkSnapshot(int chunkX, int chunkZ, int minSectionY, int airId, Object lookDomain,
         int[] @Nullable [] sectionIds, byte[] @Nullable [] blockLight, byte[] @Nullable [] skyLight,
         boolean hasSkyLight, int[] surface, int maxY, int fogRGB,
-        @Nullable Tints eagerTints, @Nullable Supplier<Tints> lazyTints) {
+        @Nullable Tints eagerTints, @Nullable Supplier<Tints> lazyTints,
+        @Nullable Int2IntOpenHashMap ownTints) {
         if (airId < 0) throw new IllegalArgumentException("Negative air ID");
         if (eagerTints == null && lazyTints == null) throw new IllegalArgumentException("Missing tints");
         this.chunkX = chunkX;
@@ -129,6 +133,7 @@ public final class ChunkSnapshot {
         this.facing = Facing.NORTH;
         this.base = null;
         this.turnedViews = new AtomicReferenceArray<>(4);
+        this.ownTints = ownTints;
     }
 
     /**
@@ -139,10 +144,21 @@ public final class ChunkSnapshot {
         int[] @Nullable [] sectionIds, byte[] @Nullable [] blockLight, byte[] @Nullable [] skyLight,
         boolean hasSkyLight, int[] surface, int maxY, int fogRGB,
         @Nullable Tints eagerTints, @Nullable Supplier<Tints> lazyTints) {
+        return fromOwned(
+            chunkX, chunkZ, minSectionY, airId, lookDomain,
+            sectionIds, blockLight, skyLight, hasSkyLight, surface, maxY, fogRGB,
+            eagerTints, lazyTints, null);
+    }
+
+    public static ChunkSnapshot fromOwned(int chunkX, int chunkZ, int minSectionY, int airId, Object lookDomain,
+        int[] @Nullable [] sectionIds, byte[] @Nullable [] blockLight, byte[] @Nullable [] skyLight,
+        boolean hasSkyLight, int[] surface, int maxY, int fogRGB,
+        @Nullable Tints eagerTints, @Nullable Supplier<Tints> lazyTints,
+        @Nullable Int2IntOpenHashMap ownTints) {
         return new ChunkSnapshot(
             chunkX, chunkZ, minSectionY, airId, lookDomain,
             sectionIds, blockLight, skyLight, hasSkyLight, surface, maxY, fogRGB,
-            eagerTints, lazyTints);
+            eagerTints, lazyTints, ownTints);
     }
 
     /** Zero-copy rotated view sharing all section, light, and height arrays with the base snapshot. */
@@ -166,6 +182,7 @@ public final class ChunkSnapshot {
         this.turnedViews = null;
         this.tints = null;
         this.lazyTints = null;
+        this.ownTints = base.ownTints;
     }
 
     /** Returns this chunk in turned space (zero-copy view, cached lazily per facing). Thread-safe. */
@@ -324,6 +341,16 @@ public final class ChunkSnapshot {
     /** One prepared chunk fog RGB; no biome lookup or synthetic palette is supplied here. */
     public int fogColor(int quartX, int quartY, int quartZ) {
         return this.fogRGB;
+    }
+
+    /** Custom per-block IBlockColor tint (0xRRGGBB) for TINT_OWN blocks, or 0xFFFFFF if absent. */
+    public int ownTint(int x, int y, int z) {
+        if (this.ownTints == null) return 0xFFFFFF;
+        int lx = this.facing == Facing.NORTH ? (x & 15) : (this.facing.worldBlockX(x & 15, z & 15) & 15);
+        int lz = this.facing == Facing.NORTH ? (z & 15) : (this.facing.worldBlockZ(x & 15, z & 15) & 15);
+        int ly = y - (this.minSectionY << 4);
+        if (ly < 0) return 0xFFFFFF;
+        return this.ownTints.get((ly << 8) | (lz << 4) | lx);
     }
 
     public Tints tints() {

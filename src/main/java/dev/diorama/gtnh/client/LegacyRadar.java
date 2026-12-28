@@ -4,6 +4,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -58,7 +59,12 @@ import net.minecraft.entity.passive.EntityAnimal;
 import net.minecraft.entity.passive.EntityBat;
 import net.minecraft.entity.passive.EntityChicken;
 import net.minecraft.entity.passive.EntityCow;
+import net.minecraft.entity.passive.EntityDonkey;
+import net.minecraft.entity.passive.EntityHorse;
 import net.minecraft.entity.passive.EntityLlama;
+import net.minecraft.entity.passive.EntityMule;
+import net.minecraft.entity.passive.EntitySkeletonHorse;
+import net.minecraft.entity.passive.EntityZombieHorse;
 import net.minecraft.entity.passive.EntityMooshroom;
 import net.minecraft.entity.passive.EntityOcelot;
 import net.minecraft.entity.passive.EntityPig;
@@ -207,6 +213,14 @@ final class LegacyRadar {
         FACES.put(EntityShulker.class, new Face(64, 64, 6, 58, 6, 6));
         FACES.put(EntitySilverfish.class, new Face(64, 32, 4, 4, 4, 3));
         FACES.put(EntityEndermite.class, new Face(64, 32, 3, 3, 4, 3));
+        // 1.12.2 Llama (128x64: head 8x8 at 6,20 + snout 4x4 at 9,9) & Horse family (128x128: head front 5x5 at 7,7)
+        FACES.put(EntityLlama.class, new Face(128, 64, 6, 20, 8, 8, new Piece(9, 9, 4, 4, 2, 4), null));
+        Face horse = new Face(128, 128, 7, 7, 5, 5);
+        FACES.put(EntityHorse.class, horse);
+        FACES.put(EntityDonkey.class, horse);
+        FACES.put(EntityMule.class, horse);
+        FACES.put(EntitySkeletonHorse.class, horse);
+        FACES.put(EntityZombieHorse.class, horse);
     }
 
     private LegacyRadar() {}
@@ -359,6 +373,11 @@ final class LegacyRadar {
         return found;
     }
 
+    private record TexQuad(double x0, double y0, double x1, double y1,
+        double u0, double v0, double u1, double v1, int argb) {}
+
+    private record SmoothIcon(double x, double y, double size, int argb, boolean flipY) {}
+
     static void drawBlips(Minecraft mc, Tessellator tess, BufferBuilder buf, List<Blip> blips,
         @Nullable Boolean onlyPlayers, int guiScale) {
         if (blips.isEmpty()) return;
@@ -377,38 +396,263 @@ final class LegacyRadar {
             GlStateManager.SourceFactor.ONE,
             GlStateManager.DestFactor.ZERO);
 
-        // Pass 1: Dropped items batched together (outlines then cyan fill), matching upstream Radar.itemDots
+        List<SmoothIcon> smoothDots = null;
+        List<SmoothIcon> smoothCarets = null;
+        Map<ResourceLocation, List<TexQuad>> texGroups = null;
+        boolean untexturedOpen = false;
+
+        // Pass 1: All untextured quads (item dots, beveled dots, pixel frames, framed mob boxes) in ONE batch
         if (onlyPlayers == null || !onlyPlayers.booleanValue()) {
-            drawItemDots(tess, buf, blips);
+            boolean hasItems = blips.get(0).kind() == Kind.ITEM;
+            if (hasItems) {
+                GlStateManager.disableTexture2D();
+                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                untexturedOpen = true;
+                for (int pass = 0; pass < 2; pass++) {
+                    for (Blip blip : blips) {
+                        if (blip.kind() != Kind.ITEM) break;
+                        int d = Math.max(1, Math.round(blip.size()));
+                        double x0 = blip.sx() - d * 0.5;
+                        double y0 = blip.sy() - d * 0.5;
+                        if (pass == 0) {
+                            quad(buf, x0 - 1.0, y0 - 1.0, x0 + d + 1.0, y0 + d + 1.0, withAlpha(0xFF000000, blip.alpha()));
+                        } else {
+                            quad(buf, x0, y0, x0 + d, y0 + d, withAlpha(Kind.ITEM.color, blip.alpha()));
+                        }
+                    }
+                }
+            }
         }
 
-        // Pass 2: Mobs and players in z-order (PASSIVE -> NEUTRAL -> HOSTILE -> PLAYER)
         for (Blip blip : blips) {
             if (blip.kind() == Kind.ITEM) continue;
             boolean isPlayer = blip.kind() == Kind.PLAYER;
             if (onlyPlayers != null && isPlayer != onlyPlayers.booleanValue()) continue;
 
-            switch (style) {
-                case FRAMED -> drawFramed(mc, tess, buf, blip);
-                case DOTS -> drawBeveledDot(tess, buf, blip);
-                default -> drawPixelHead(mc, tess, buf, blip, scale);
+            int alpha = blip.alpha();
+            float s = blip.size();
+            boolean handledFace = false;
+
+            if (style != RadarStyle.DOTS) {
+                if (isPlayer && blip.entity() instanceof AbstractClientPlayer player) {
+                    ResourceLocation skin = player.getLocationSkin();
+                    if (skin != null) {
+                        handledFace = true;
+                        int white = withAlpha(0xFFFFFFFF, alpha);
+                        if (style == RadarStyle.FRAMED) {
+                            if (smoothDots == null) smoothDots = new ArrayList<>();
+                            float disc = s * 1.55f;
+                            smoothDots.add(new SmoothIcon(blip.sx() - disc * 0.5, blip.sy() - disc * 0.5, disc, withAlpha(0xFF101418, alpha), false));
+                            double x0 = blip.sx() - s * 0.5;
+                            double y0 = blip.sy() - s * 0.5;
+                            if (texGroups == null) texGroups = new LinkedHashMap<>();
+                            List<TexQuad> list = texGroups.computeIfAbsent(skin, k -> new ArrayList<>());
+                            list.add(new TexQuad(x0, y0, x0 + s, y0 + s, 8.0 / 64.0, 8.0 / 64.0, 16.0 / 64.0, 16.0 / 64.0, white));
+                            list.add(new TexQuad(x0, y0, x0 + s, y0 + s, 40.0 / 64.0, 8.0 / 64.0, 48.0 / 64.0, 16.0 / 64.0, white));
+                        } else {
+                            if (!untexturedOpen) {
+                                GlStateManager.disableTexture2D();
+                                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                                untexturedOpen = true;
+                            }
+                            double texel = texelSize(s, 8, scale);
+                            double x0 = blip.sx() - 4.0 * texel;
+                            double y0 = blip.sy() - 4.0 * texel;
+                            appendPixelFrame(buf, x0, y0, 8, 8, texel, withAlpha(0xFF000000, alpha), alpha);
+                            if (texGroups == null) texGroups = new LinkedHashMap<>();
+                            List<TexQuad> list = texGroups.computeIfAbsent(skin, k -> new ArrayList<>());
+                            list.add(new TexQuad(x0, y0, x0 + 8 * texel, y0 + 8 * texel, 8.0 / 64.0, 8.0 / 64.0, 16.0 / 64.0, 16.0 / 64.0, white));
+                            list.add(new TexQuad(x0, y0, x0 + 8 * texel, y0 + 8 * texel, 40.0 / 64.0, 8.0 / 64.0, 48.0 / 64.0, 16.0 / 64.0, white));
+                        }
+                    }
+                } else {
+                    Face face = faceFor(blip.entity());
+                    if (face != null) {
+                        ResourceLocation loc = entityTexture(mc, blip.entity());
+                        if (loc != null) {
+                            handledFace = true;
+                            if (!untexturedOpen) {
+                                GlStateManager.disableTexture2D();
+                                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                                untexturedOpen = true;
+                            }
+                            double fx0, fy0, sx, sy;
+                            if (style == RadarStyle.FRAMED) {
+                                int box = Math.round(s * 1.6f);
+                                double x0 = blip.sx() - box * 0.5;
+                                double y0 = blip.sy() - box * 0.5;
+                                quad(buf, x0 - 1.0, y0 - 1.0, x0 + box + 1.0, y0 + box + 1.0, withAlpha(blip.kind().color, alpha));
+                                quad(buf, x0, y0, x0 + box, y0 + box, withAlpha(0xFF101418, alpha));
+                                double inner = Math.max(2.0, box - 2.0);
+                                double fScale = inner / Math.max(face.w(), face.h());
+                                fx0 = blip.sx() - face.w() * fScale * 0.5;
+                                fy0 = blip.sy() - face.h() * fScale * 0.5;
+                                sx = fScale;
+                                sy = fScale;
+                            } else {
+                                int span = Math.max(face.w(), face.h());
+                                double texel = texelSize(s * 1.6f, span, scale);
+                                fx0 = blip.sx() - face.w() * texel * 0.5;
+                                fy0 = blip.sy() - face.h() * texel * 0.5;
+                                appendPixelFrame(buf, fx0, fy0, face.w(), face.h(), texel, withAlpha(0xFF000000, alpha), alpha);
+                                sx = texel;
+                                sy = texel;
+                            }
+                            if (texGroups == null) texGroups = new LinkedHashMap<>();
+                            List<TexQuad> list = texGroups.computeIfAbsent(loc, k -> new ArrayList<>());
+                            int white = withAlpha(0xFFFFFFFF, alpha);
+                            for (Piece p : face.pieces()) {
+                                double px0 = fx0 + p.dx() * sx;
+                                double py0 = fy0 + p.dy() * sy;
+                                list.add(new TexQuad(
+                                    px0, py0, px0 + p.w() * sx, py0 + p.h() * sy,
+                                    (double) p.u() / face.texW(), (double) p.v() / face.texH(),
+                                    (double) (p.u() + p.w()) / face.texW(), (double) (p.v() + p.h()) / face.texH(),
+                                    white));
+                            }
+                        }
+                    }
+                }
             }
 
-            if (Math.abs(blip.dy()) > CARET_HEIGHT) {
-                boolean down = blip.dy() < 0;
-                float s = blip.size();
+            if (!handledFace) {
                 if (style == RadarStyle.FRAMED) {
-                    float caretSize = Math.max(4.0f, s * 0.7f);
-                    double cx = blip.sx() + s * 0.55 + caretSize * 0.3;
-                    double cy = blip.sy() - s * 0.45;
-                    drawSmoothCaret(tess, buf, cx, cy, caretSize + 2.0f, withAlpha(0xE0101418, blip.alpha()), down);
-                    drawSmoothCaret(tess, buf, cx, cy, caretSize, withAlpha(0xFFFFFFFF, blip.alpha()), down);
+                    if (smoothDots == null) smoothDots = new ArrayList<>();
+                    float outer = s + 2.0f;
+                    smoothDots.add(new SmoothIcon(blip.sx() - outer * 0.5, blip.sy() - outer * 0.5, outer, withAlpha(0xE0101418, alpha), false));
+                    smoothDots.add(new SmoothIcon(blip.sx() - s * 0.5, blip.sy() - s * 0.5, s, withAlpha(blip.kind().color, alpha), false));
                 } else {
-                    drawPixelCaret(tess, buf, blip.sx() + s * 0.7 + 1.0, blip.sy() - s * 0.5, down, blip.alpha());
+                    if (!untexturedOpen) {
+                        GlStateManager.disableTexture2D();
+                        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                        untexturedOpen = true;
+                    }
+                    appendBeveledDot(buf, blip);
                 }
+            }
+
+            if (Math.abs(blip.dy()) > CARET_HEIGHT && style == RadarStyle.FRAMED) {
+                if (smoothCarets == null) smoothCarets = new ArrayList<>();
+                boolean down = blip.dy() < 0;
+                float caretSize = Math.max(4.0f, s * 0.7f);
+                double cx = blip.sx() + s * 0.55 + caretSize * 0.3;
+                double cy = blip.sy() - s * 0.45;
+                float outer = caretSize + 2.0f;
+                smoothCarets.add(new SmoothIcon(cx - outer * 0.5, cy - outer * 0.5, outer, withAlpha(0xE0101418, alpha), down));
+                smoothCarets.add(new SmoothIcon(cx - caretSize * 0.5, cy - caretSize * 0.5, caretSize, withAlpha(0xFFFFFFFF, alpha), down));
+            }
+        }
+        if (untexturedOpen) {
+            tess.draw();
+        }
+
+        // Pass 2: Smooth discs (FRAMED player backing & fallback dots) in ONE batch
+        if (smoothDots != null && !smoothDots.isEmpty()) {
+            drawSmoothBatch(tess, buf, dotTexture().getGlTextureId(), smoothDots);
+        }
+
+        // Pass 3: Entity/player faces grouped by texture (1 bindTexture + 1 tess.draw() per unique texture)
+        if (texGroups != null && !texGroups.isEmpty()) {
+            GlStateManager.enableTexture2D();
+            GlStateManager.color(1f, 1f, 1f, 1f);
+            for (Map.Entry<ResourceLocation, List<TexQuad>> entry : texGroups.entrySet()) {
+                mc.getTextureManager().bindTexture(entry.getKey());
+                buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+                for (TexQuad q : entry.getValue()) {
+                    int a = (q.argb() >>> 24) & 0xFF;
+                    int r = (q.argb() >>> 16) & 0xFF;
+                    int g = (q.argb() >>> 8) & 0xFF;
+                    int b = q.argb() & 0xFF;
+                    buf.pos(q.x0(), q.y1(), 0).tex(q.u0(), q.v1()).color(r, g, b, a).endVertex();
+                    buf.pos(q.x1(), q.y1(), 0).tex(q.u1(), q.v1()).color(r, g, b, a).endVertex();
+                    buf.pos(q.x1(), q.y0(), 0).tex(q.u1(), q.v0()).color(r, g, b, a).endVertex();
+                    buf.pos(q.x0(), q.y0(), 0).tex(q.u0(), q.v0()).color(r, g, b, a).endVertex();
+                }
+                tess.draw();
+            }
+        }
+
+        // Pass 4: Height carets in ONE batch
+        if (style == RadarStyle.FRAMED) {
+            if (smoothCarets != null && !smoothCarets.isEmpty()) {
+                drawSmoothBatch(tess, buf, caretTexture().getGlTextureId(), smoothCarets);
+            }
+        } else {
+            boolean caretOpen = false;
+            for (Blip blip : blips) {
+                if (blip.kind() == Kind.ITEM) continue;
+                boolean isPlayer = blip.kind() == Kind.PLAYER;
+                if (onlyPlayers != null && isPlayer != onlyPlayers.booleanValue()) continue;
+                if (Math.abs(blip.dy()) <= CARET_HEIGHT) continue;
+                if (!caretOpen) {
+                    GlStateManager.disableTexture2D();
+                    buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+                    caretOpen = true;
+                }
+                float s = blip.size();
+                appendPixelCaret(buf, blip.sx() + s * 0.7 + 1.0, blip.sy() - s * 0.5, blip.dy() < 0, blip.alpha());
+            }
+            if (caretOpen) {
+                tess.draw();
             }
         }
         GlStateManager.color(1f, 1f, 1f, 1f);
+    }
+
+    private static void appendBeveledDot(BufferBuilder buf, Blip blip) {
+        int alpha = blip.alpha();
+        int d = Math.max(2, Math.round(blip.size() * (blip.kind() == Kind.PLAYER ? 0.6f : 0.8f)));
+        double x0 = blip.sx() - d * 0.5;
+        double y0 = blip.sy() - d * 0.5;
+        quad(buf, x0, y0, x0 + d + 2.0, y0 + d + 2.0, withAlpha(0x60000000, alpha));
+        quad(buf, x0 - 1.0, y0 - 1.0, x0 + d + 1.0, y0 + d + 1.0, withAlpha(0xFF000000, alpha));
+        quad(buf, x0, y0, x0 + d, y0 + d, withAlpha(blip.kind().color, alpha));
+        if (d >= 3) {
+            int light = withAlpha(0x50FFFFFF, alpha);
+            quad(buf, x0, y0, x0 + d - 1.0, y0 + 1.0, light);
+            quad(buf, x0, y0 + 1.0, x0 + 1.0, y0 + d - 1.0, light);
+        }
+    }
+
+    private static void appendPixelFrame(BufferBuilder buf,
+        double x0, double y0, int w, int h, double texel, int outline, int alpha) {
+        quad(buf, x0, y0, x0 + (w + 2) * texel, y0 + (h + 2) * texel, withAlpha(0x60000000, alpha));
+        quad(buf, x0 - texel, y0 - texel, x0 + (w + 1) * texel, y0 + (h + 1) * texel, outline);
+        quad(buf, x0, y0, x0 + w * texel, y0 + h * texel, withAlpha(0xFF101418, alpha));
+    }
+
+    private static void appendPixelCaret(BufferBuilder buf, double cx, double cy, boolean down, int alpha) {
+        int black = withAlpha(0xFF000000, alpha);
+        int white = withAlpha(0xFFFFFFFF, alpha);
+        for (int pass = 0; pass < 2; pass++) {
+            int grow = pass == 0 ? 1 : 0;
+            int col = pass == 0 ? black : white;
+            for (int row = 0; row < 3; row++) {
+                double y = down ? cy + 1.0 - row : cy - 1.0 + row;
+                quad(buf, cx - row - grow, y - grow, cx + row + 1.0 + grow, y + 1.0 + grow, col);
+            }
+        }
+    }
+
+    private static void drawSmoothBatch(Tessellator tess, BufferBuilder buf, int glId, List<SmoothIcon> icons) {
+        GlStateManager.enableTexture2D();
+        GlStateManager.bindTexture(glId);
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+        for (SmoothIcon icon : icons) {
+            int a = (icon.argb() >>> 24) & 0xFF;
+            int r = (icon.argb() >>> 16) & 0xFF;
+            int g = (icon.argb() >>> 8) & 0xFF;
+            int b = icon.argb() & 0xFF;
+            double vTop = icon.flipY() ? 1.0 : 0.0;
+            double vBot = icon.flipY() ? 0.0 : 1.0;
+            double x = icon.x(), y = icon.y(), sz = icon.size();
+            buf.pos(x, y + sz, 0).tex(0.0, vBot).color(r, g, b, a).endVertex();
+            buf.pos(x + sz, y + sz, 0).tex(1.0, vBot).color(r, g, b, a).endVertex();
+            buf.pos(x + sz, y, 0).tex(1.0, vTop).color(r, g, b, a).endVertex();
+            buf.pos(x, y, 0).tex(0.0, vTop).color(r, g, b, a).endVertex();
+        }
+        tess.draw();
     }
 
     private static void drawItemDots(Tessellator tess, BufferBuilder buf, List<Blip> blips) {

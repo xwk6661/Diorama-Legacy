@@ -101,9 +101,9 @@ public final class PreparedBlockLooks extends Looks {
         float @Nullable [] shapeBoxes
     ) {
         this.requireOwner();
-        if (kind != SOLID && kind != GLASS && kind != PLANT && kind != LAVA)
+        if (kind != SOLID && kind != GLASS && kind != PLANT && kind != LAVA && kind != WATER)
             throw new IllegalArgumentException("Unsupported general block kind: " + kind);
-        if (tintKind < TINT_NONE || tintKind > TINT_WATER)
+        if (tintKind < TINT_NONE || tintKind > TINT_OWN)
             throw new IllegalArgumentException("Invalid tint kind: " + tintKind);
         if (constantTint < -1 || constantTint > 0xFFFFFF)
             throw new IllegalArgumentException("Invalid constant tint: " + constantTint);
@@ -136,9 +136,9 @@ public final class PreparedBlockLooks extends Looks {
         float @Nullable [] shapeBoxes
     ) {
         this.requireOwner();
-        if (kind != SOLID && kind != GLASS && kind != PLANT && kind != LAVA)
+        if (kind != SOLID && kind != GLASS && kind != PLANT && kind != LAVA && kind != WATER)
             throw new IllegalArgumentException("Unsupported general block kind: " + kind);
-        if (tintKind < TINT_NONE || tintKind > TINT_WATER)
+        if (tintKind < TINT_NONE || tintKind > TINT_OWN)
             throw new IllegalArgumentException("Invalid tint kind: " + tintKind);
         if (constantTint < -1 || constantTint > 0xFFFFFF)
             throw new IllegalArgumentException("Invalid constant tint: " + constantTint);

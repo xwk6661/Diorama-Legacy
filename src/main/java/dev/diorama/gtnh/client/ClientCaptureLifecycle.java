@@ -9,6 +9,8 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.world.WorldProvider;
 import net.minecraft.world.chunk.IChunkProvider;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jspecify.annotations.Nullable;
 
 import dev.diorama.bake.Looks;
@@ -170,11 +172,12 @@ public final class ClientCaptureLifecycle {
         return FENCE.current(token);
     }
 
+    private static final Logger LOG = LogManager.getLogger("Diorama");
     private static String lastDiag = "";
     private static void diag(String msg) {
         if (!msg.equals(lastDiag)) {
             lastDiag = msg;
-            System.out.println("[Diorama] " + msg);
+            LOG.info(msg);
         }
     }
 
@@ -307,6 +310,11 @@ public final class ClientCaptureLifecycle {
         @Override
         public @Nullable Supplier<ChunkSnapshot.Tints> lazyTints(int chunkX, int chunkZ, int[] surface) {
             return TintCapture.prepareLazy(this.biomes, this.token, chunkX, chunkZ, surface, 1);
+        }
+
+        @Override
+        public int ownTint(int rawId, int metadata, int worldX, int worldY, int worldZ, int lookId) {
+            return this.appearance.sampleOwnTint(rawId, metadata, worldX, worldY, worldZ, lookId, world);
         }
 
         @Override

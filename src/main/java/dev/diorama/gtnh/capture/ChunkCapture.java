@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.diorama.bake.Looks;
 import dev.diorama.data.ChunkSnapshot;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 
 /**
@@ -127,6 +128,10 @@ public final class ChunkCapture {
             return eager == null ? null : () -> eager;
         }
 
+        default int ownTint(int blockId, int metadata, int worldX, int worldY, int worldZ, int lookId) {
+            return 0xFFFFFF;
+        }
+
         int fogColor(int chunkX, int chunkZ);
     }
 
@@ -205,6 +210,7 @@ public final class ChunkCapture {
             int maxY = Integer.MIN_VALUE;
             int readStates = 0, unknownLooks = 0;
 
+            Int2IntOpenHashMap ownTints = null;
             LongOpenHashSet seenStates = new LongOpenHashSet(32);
             long lastPacked = -1L;
 
@@ -251,6 +257,22 @@ public final class ChunkCapture {
                             if (unknown) unknownLooks++;
                             boolean nonAir = unknown || kind(looks, id) != Looks.AIR;
                             ids[cell] = id;
+                            if (!unknown && looks.tint[id] == Looks.TINT_OWN) {
+                                int rgb = inputs.ownTint(
+                                    blockId,
+                                    metadata,
+                                    worldX0 + (cell & 15),
+                                    y,
+                                    worldZ0 + ((cell >>> 4) & 15),
+                                    id);
+                                if (rgb != 0xFFFFFF) {
+                                    if (ownTints == null) {
+                                        ownTints = new Int2IntOpenHashMap(16);
+                                        ownTints.defaultReturnValue(0xFFFFFF);
+                                    }
+                                    ownTints.put(((y - (minSectionY << 4)) << 8) | (cell & 255), rgb & 0xFFFFFF);
+                                }
+                            }
                             if (cell == 0) first = id;
                             else if (id != first) uniform = false;
                             if (nonAir) {
@@ -311,7 +333,8 @@ public final class ChunkCapture {
                 maxY,
                 fog,
                 null,
-                lazyTints);
+                lazyTints,
+                ownTints);
             current(access, session);
             return new Result(Status.READY, snapshot, session);
         } catch (Pending | Looks.StatesRenumbered pending) {

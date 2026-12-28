@@ -10,12 +10,18 @@ import dev.diorama.bake.TileKey;
 import dev.diorama.gtnh.capture.PreviewOverview;
 import dev.diorama.gtnh.capture.PreviewTileStore;
 
-/** Detached, read-only pixel arrays. An unaccepted frame never writes to disk. */
+/** Detached, read-only pixel arrays (plus optional off-thread prebuilt mip chain). An unaccepted frame never writes to disk. */
 record TerrainPreviewFrame(int @Nullable [] detail, int @Nullable [] overview, @Nullable String storageFailure,
-    boolean needsSave, byte @Nullable [] blockLight) {
+    boolean needsSave, byte @Nullable [] blockLight, int @Nullable [][] mips) {
+
     TerrainPreviewFrame(int @Nullable [] detail, int @Nullable [] overview, @Nullable String storageFailure,
         boolean needsSave) {
-        this(detail, overview, storageFailure, needsSave, null);
+        this(detail, overview, storageFailure, needsSave, null, null);
+    }
+
+    TerrainPreviewFrame(int @Nullable [] detail, int @Nullable [] overview, @Nullable String storageFailure,
+        boolean needsSave, byte @Nullable [] blockLight) {
+        this(detail, overview, storageFailure, needsSave, blockLight, null);
     }
 
     static TerrainPreviewFrame assemble(TileKey key, @Nullable TileImage image, @Nullable PreviewTileStore store,

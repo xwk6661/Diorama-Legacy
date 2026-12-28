@@ -10,12 +10,14 @@ import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.diorama.Projection;
+import dev.diorama.bake.Mipmaps;
 import dev.diorama.gtnh.capture.TerrainMetrics;
 import dev.diorama.gtnh.capture.TerrainPreview;
 
 /**
  * Multi-threaded background baker pool matching upstream Diorama's MapLevel.BAKERS design
- * (low-priority daemon threads so tile raytracing never starves the Minecraft client/server).
+ * (low-priority daemon threads so tile raytracing and mipmap generation never starve the client).
  */
 public final class TerrainPreviewJob implements AutoCloseable {
 
@@ -51,15 +53,24 @@ public final class TerrainPreviewJob implements AutoCloseable {
     private static TerrainPreviewFrame detailFrame(Supplier<TerrainPreview.Work.DetailOutput> bake) {
         if (!TerrainMetrics.ENABLED) {
             TerrainPreview.Work.DetailOutput out = bake.get();
-            return new TerrainPreviewFrame(out.pixels(), null, null, false, out.blockLight());
+            int[] pixels = out.pixels();
+            int[][] mips = prebuildMips(pixels);
+            return new TerrainPreviewFrame(pixels, null, null, false, out.blockLight(), mips);
         }
         long started = System.nanoTime();
         try {
             TerrainPreview.Work.DetailOutput out = bake.get();
-            return new TerrainPreviewFrame(out.pixels(), null, null, false, out.blockLight());
+            int[] pixels = out.pixels();
+            int[][] mips = prebuildMips(pixels);
+            return new TerrainPreviewFrame(pixels, null, null, false, out.blockLight(), mips);
         } finally {
             TerrainMetrics.record(TerrainMetrics.Phase.HUD_BAKE, System.nanoTime() - started);
         }
+    }
+
+    private static int @Nullable [][] prebuildMips(int @Nullable [] pixels) {
+        if (pixels == null || pixels.length != Projection.TILE_PIXELS * Projection.TILE_PIXELS) return null;
+        return Mipmaps.build(pixels, Projection.TILE_PIXELS);
     }
 
     private void run(Supplier<TerrainPreviewFrame> input) {

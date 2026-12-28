@@ -62,6 +62,14 @@ final class LegacyTintProbe implements IBlockAccess {
         }
         int maskA = this.askedMask;
         if (maskA == 0) {
+            try {
+                int colorPos2 = colors.colorMultiplier(state, this, new BlockPos(17, 73, 29), tintIndex);
+                if (colorPos2 != colorA) {
+                    return new Result(Looks.TINT_OWN, -1);
+                }
+            } catch (RuntimeException | Error ignored) {
+                // Fall through to constant tint check
+            }
             int rgb = colorA & 0xFFFFFF;
             if (colorA == -1 || rgb == 0xFFFFFF) return NONE;
             return new Result(Looks.TINT_NONE, rgb);
@@ -85,13 +93,7 @@ final class LegacyTintProbe implements IBlockAccess {
             if (maskA == GRASS_BIT) return new Result(Looks.TINT_GRASS, -1);
             if (maskA == FOLIAGE_BIT) return new Result(Looks.TINT_FOLIAGE, -1);
             if (maskA == WATER_BIT) return new Result(Looks.TINT_WATER, -1);
-            try {
-                int fallback = colors.colorMultiplier(state, null, null, tintIndex);
-                int fRgb = fallback & 0xFFFFFF;
-                return (fallback == -1 || fRgb == 0xFFFFFF) ? NONE : new Result(Looks.TINT_NONE, fRgb);
-            } catch (RuntimeException | Error e) {
-                return NONE;
-            }
+            return new Result(Looks.TINT_OWN, -1);
         }
         if (colorA == -1 || rgbA == 0xFFFFFF) return NONE;
         return new Result(Looks.TINT_NONE, rgbA);

@@ -29,6 +29,8 @@ public abstract class Looks {
 	public static final byte TINT_FOLIAGE = 2;
 	public static final byte TINT_DRY_FOLIAGE = 3;
 	public static final byte TINT_WATER = 4;
+	/** Custom per-block IBlockColor tint sampled sparsely into ChunkSnapshot.ownTints. */
+	public static final byte TINT_OWN = 5;
 
 	/** {@link #kind} of a state whose look nobody has asked for yet. */
 	protected static final byte NOT_YET = -1;

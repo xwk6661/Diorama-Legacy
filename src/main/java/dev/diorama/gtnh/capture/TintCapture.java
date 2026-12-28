@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.diorama.bake.TintBlend;
 import dev.diorama.data.ChunkSnapshot;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 /**
  * Client-thread biome capture with off-thread lazy tint blending.
@@ -46,6 +47,11 @@ public final class TintCapture {
         default boolean ensureCached(int biomeId, int sampleX, int sampleY, int sampleZ) {
             return true;
         }
+
+        /** True when this biome's grass/foliage colour varies spatially with (x, z). */
+        default boolean isCoordinateDependent(int biomeId) {
+            return false;
+        }
     }
 
     public static int[] biomes(byte[] raw) {
@@ -71,6 +77,7 @@ public final class TintCapture {
     /**
      * Captures the biome halo on the main thread and returns a thread-safe lazy Supplier that runs
      * TintBlend on a bake thread. Zero World/Biome references escape into the returned supplier.
+     * Coordinate-dependent biomes (Swamp, modded noise biomes) are sampled on a 4x4 grid on the main thread.
      */
     public static @Nullable Supplier<ChunkSnapshot.Tints> prepareLazy(Source source, Object token,
         int cx, int cz, int[] surface, int radius) {
@@ -105,6 +112,7 @@ public final class TintCapture {
         // Populate halo biome grid and register each distinct biome ID strictly on the main thread.
         int firstId = center[0];
         boolean uniform = true;
+        boolean hasCoordDependent = false;
         int lastSeenId = -2;
         for (int zc = (oz - radius) >> 4; zc <= (oz + 15 + radius) >> 4; zc++) {
             for (int xc = (ox - radius) >> 4; xc <= (ox + 15 + radius) >> 4; xc++) {
@@ -129,6 +137,10 @@ public final class TintCapture {
                         if (id != firstId) uniform = false;
                         if (id >= 0 && id != lastSeenId) {
                             if (!source.ensureCached(id, wx, repY, wz)) return null;
+                            if (source.isCoordinateDependent(id)) {
+                                hasCoordDependent = true;
+                                uniform = false;
+                            }
                             lastSeenId = id;
                         }
                     }
@@ -137,7 +149,7 @@ public final class TintCapture {
         }
         if (!valid(source, token)) return null;
 
-        if (uniform && firstId >= 0) {
+        if (!hasCoordDependent && uniform && firstId >= 0) {
             int[] rgb = palette.apply(firstId);
             if (rgb != null && rgb.length == 3) {
                 final int grassRgb = rgb[0];
@@ -155,12 +167,39 @@ public final class TintCapture {
             }
         }
 
-        return () -> blendFromGrid(cx, cz, ox, oz, radius, size, grid, palette);
+        Long2ObjectOpenHashMap<int[]> spatialSamples = null;
+        if (hasCoordDependent) {
+            spatialSamples = new Long2ObjectOpenHashMap<>(32);
+            for (int gz = 0; gz < size; gz++) {
+                int rowOff = gz * size;
+                int wz = oz - radius + gz;
+                for (int gx = 0; gx < size; gx++) {
+                    int id = grid[rowOff + gx];
+                    if (id < 0 || !source.isCoordinateDependent(id)) continue;
+                    long skey = spatialKey(id, gx >> 2, gz >> 2);
+                    if (spatialSamples.containsKey(skey)) continue;
+                    if (!valid(source, token)) return null;
+                    int wx = ox - radius + gx;
+                    int[] rgb = source.colors(id, wx, repY, wz);
+                    if (!valid(source, token) || rgb == null) return null;
+                    spatialSamples.put(skey, rgb);
+                }
+            }
+        }
+
+        final Long2ObjectOpenHashMap<int[]> detachedSpatial = spatialSamples;
+        return () -> blendFromGrid(cx, cz, ox, oz, radius, size, grid, palette, detachedSpatial);
+    }
+
+    private static long spatialKey(int biomeId, int cellX4, int cellZ4) {
+        return ((long) biomeId << 16) | ((long) (cellZ4 & 0xFF) << 8) | (cellX4 & 0xFF);
     }
 
     private static ChunkSnapshot.Tints blendFromGrid(int cx, int cz, int ox, int oz, int radius, int size,
-        int[] grid, IntFunction<int @Nullable []> palette) {
-        int[][] rgb = TintBlend.blend(cx, cz, radius, 3, new GridPrepared(grid, palette, ox, oz, radius, size));
+        int[] grid, IntFunction<int @Nullable []> palette, @Nullable Long2ObjectOpenHashMap<int[]> spatialSamples) {
+        int[][] rgb = TintBlend.blend(
+            cx, cz, radius, 3,
+            new GridPrepared(grid, palette, spatialSamples, ox, oz, radius, size));
         return ChunkSnapshot.Tints.owned(rgb[0], rgb[1], rgb[1], rgb[2]);
     }
 
@@ -253,11 +292,14 @@ public final class TintCapture {
 
         private final int[] grid;
         private final IntFunction<int @Nullable []> palette;
+        private final @Nullable Long2ObjectOpenHashMap<int[]> spatialSamples;
         private final int ox, oz, radius, size;
 
-        private GridPrepared(int[] grid, IntFunction<int @Nullable []> palette, int ox, int oz, int radius, int size) {
+        private GridPrepared(int[] grid, IntFunction<int @Nullable []> palette,
+            @Nullable Long2ObjectOpenHashMap<int[]> spatialSamples, int ox, int oz, int radius, int size) {
             this.grid = grid;
             this.palette = palette;
+            this.spatialSamples = spatialSamples;
             this.ox = ox;
             this.oz = oz;
             this.radius = radius;
@@ -271,9 +313,14 @@ public final class TintCapture {
 
         @Override
         public boolean sample(int x, int y, int z, int[][] out, int cell) {
-            int biomeId = grid[(z - oz + radius) * size + x - ox + radius];
+            int gx = x - ox + radius;
+            int gz = z - oz + radius;
+            int biomeId = grid[gz * size + gx];
             if (biomeId < 0) return false;
             int[] rgb = palette.apply(biomeId);
+            if (rgb == null && spatialSamples != null) {
+                rgb = spatialSamples.get(spatialKey(biomeId, gx >> 2, gz >> 2));
+            }
             if (rgb == null) return false;
             out[0][cell] = rgb[0];
             out[1][cell] = rgb[1];
