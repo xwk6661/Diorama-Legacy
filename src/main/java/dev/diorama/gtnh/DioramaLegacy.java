@@ -10,7 +10,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 /** Forge 1.12.2 entry point; Diorama is client-side only. */
 @Mod(
     modid = "diorama",
-    name = "Diorama",
+    name = "Diorama Legacy",
     version = "0.8.1-1.12.2-beta.13",
     clientSideOnly = true,
     acceptableRemoteVersions = "*")
