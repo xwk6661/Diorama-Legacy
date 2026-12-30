@@ -1,26 +1,48 @@
-# Diorama Legacy (Minecraft 1.12.2 Forge Backport)
+<div align="center">
 
-An unofficial **Minecraft 1.12 / 1.12.2 Forge** backport of [**Diorama**](https://github.com/SunkenInTime/diorama) by [SunkenInTime](https://github.com/SunkenInTime) — an angled, 3D oblique-projection minimap and fullscreen world map that renders your world like a physical tabletop model.
+<img src="src/main/resources/assets/diorama/icon.png" alt="Diorama Legacy" width="128" />
 
-> **Client-side only · Pure Java 8 · Zero Mixin · Zero Dependencies**  
-> Tested on Minecraft 1.12 / 1.12.2 Forge (`14.21.1.2387`), Java `1.8.0_51`, LWJGL `2.9.4`, and OptiFine `HD_U_G5` (with Fast Render & 4x Anisotropic Filtering enabled).
+# Diorama Legacy
+
+**An angled 3D oblique-projection minimap & world map for Minecraft 1.12.2 Forge**
+
+[![Build Java 8 JAR](https://github.com/xwk6661/Diorama-Legacy/actions/workflows/build.yml/badge.svg)](https://github.com/xwk6661/Diorama-Legacy/actions/workflows/build.yml)
+[![Latest Release](https://img.shields.io/github/v/release/xwk6661/Diorama-Legacy?include_prereleases&label=Release)](https://github.com/xwk6661/Diorama-Legacy/releases)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.12%20%2F%201.12.2-brightgreen)](https://files.minecraftforge.net/)
+[![Java](https://img.shields.io/badge/Java-8%2B-orange)](#requirements--compatibility)
+[![License: MIT](https://img.shields.io/github/license/xwk6661/Diorama-Legacy)](LICENSE)
+
+**English** · [简体中文](docs/README.zh-CN.md)
+
+[Download](https://github.com/xwk6661/Diorama-Legacy/releases) · [Report a Bug](https://github.com/xwk6661/Diorama-Legacy/issues) · [Upstream Diorama](https://github.com/SunkenInTime/diorama)
+
+</div>
 
 ---
 
+**Diorama Legacy** is an unofficial **Minecraft 1.12 / 1.12.2 Forge** backport of [**Diorama**](https://github.com/SunkenInTime/diorama) by [SunkenInTime](https://github.com/SunkenInTime). It renders your world at an angle like a physical tabletop model — with **zero Mixins, zero dependencies, and pure Java 8 bytecode**.
+
+> **Client-side only** — safe to install on your client for any vanilla or modded server; does not need to be installed on the server.
+
 ## Features
 
-- **3D Oblique-Projection Map Engine**: Ray-traced sunlit shadows, sky occlusion, corner AO, depth outlines, water attenuation, non-full block shapes (stairs, slabs, fences, panes, carpets, chests), translucent glass/ice, biome tinting, and modded `Material.WATER` fluids.
-- **4-Way 3D Rotation & 6 Map Styles**: Rotate the 3D projection between North, East, South, and West, and switch between 6 visual styles (*Default, Flat, Steeper, Soft Light, No Height Shade, Neutral*).
-- **Flicker-Free Shader & Night Warm Lighting**: GLSL 130 area-integrating shader with CPU alpha-weighted 6-level mipmaps eliminates shadow shimmering while moving. Real-time day/night darkening (`Follow World / Always Day / Always Night`) with warm block-light glow (torches, lanterns, lava) persisted to disk (`OMT2`).
-- **Auto Cave Cut**: Automatically switches to an underground cave slice when below solid rock and low sky light, with hysteresis to prevent flickering near cave entrances.
+- **3D Oblique-Projection Engine**: Ray-traced sunlit shadows, sky occlusion, corner AO, depth outlines, water attenuation, non-full block shapes (stairs, slabs, fences, panes, carpets, chests), translucent glass/ice, biome tinting, and modded `Material.WATER` fluids.
+- **4-Way 3D Rotation & 6 Visual Styles**: Rotate the 3D projection between North, East, South, and West, and switch between 6 styles (*Default, Flat, Steeper, Soft Light, No Height Shade, Neutral*).
+- **Anti-Shimmer Shader & Night Lighting**: GLSL 130 area-integrating shader with off-thread CPU alpha-weighted 6-level mipmaps eliminates shadow shimmering while moving (gracefully falls back to fixed-function on OpenGL < 3.0). Real-time day/night darkening (`Follow World / Always Day / Always Night`) with warm block-light glow (torches, lanterns, lava) persisted to disk (`OMT2`).
+- **Auto Cave Cut**: Automatically switches to an underground cave slice when beneath solid rock and low sky light, with hysteresis to prevent flickering near cave entrances.
 - **Waypoints & 3D Beacons**: 16-color custom palette, off-screen minimap edge direction badges, in-world 3D beacon beams with near-plane clipping, automatic crimson death waypoints, and fullscreen map right-click menu (teleport, add/edit/hide/delete, face here, copy coordinates).
 - **Entity Radar**: Three icon styles (*Pixel Heads* default, *Framed Heads*, *Dots*), player/mob hat layers, upright icons in rotated minimap mode, and hold `Tab` to preview nearby entity names.
 - **Low-Overhead & OptiFine Friendly**: Native OpenGL texture reuse (`glTexSubImage2D`) avoids OptiFine's `DynamicTexture` 3× backing-array memory bloat (~240 MB saved), paired with zero-query HUD GL state management and multi-threaded background tile baking.
 - **Multi-Dimension & Multiplayer Support**: Supports Overworld, Nether (with roof cut at `Y=128`), The End, and 256-high modded dimensions, with per-world / per-server persistent tile and waypoint storage.
 
----
+## Installation
 
-## Default Controls
+1. Install **Minecraft Forge** for Minecraft `1.12.2` (also tested on `1.12`).
+2. Download the latest `diorama-1.12.2-forge-<version>-java8.jar` from [GitHub Releases](https://github.com/xwk6661/Diorama-Legacy/releases).
+3. Place the JAR file into your `.minecraft/mods/` folder.
+4. Launch the game — no MixinBooter or library mods required.
+
+## Controls
 
 | Action | Default Key |
 |---|---|
@@ -31,19 +53,15 @@ An unofficial **Minecraft 1.12 / 1.12.2 Forge** backport of [**Diorama**](https:
 | Open Waypoint List | `U` |
 | Toggle Minimap / Enlarge / Toggle World Waypoints | *Unbound (configurable in Controls)* |
 
-Inside the fullscreen map, press `Space` to recenter on the player, `C` to toggle cave view, `L` to cycle day/night lighting, `R` to rotate the 3D view (`Shift` reverses), or right-click anywhere on the map for quick actions.
-
----
+**Fullscreen map shortcuts**: `Space` recenter on player · `C` toggle cave view · `L` cycle day/night lighting · `R` rotate 3D view (`Shift` reverses) · Right-click anywhere for quick actions.
 
 ## Requirements & Compatibility
 
-- **Minecraft**: 1.12.2 (also tested on 1.12)
-- **Mod Loader**: Minecraft Forge (1.12.2)
-- **Java**: Java 8+ (runtime JAR is downgraded to pure Java 8 bytecode, class major version `<= 52`)
-- **Dependencies**: **None** — no Mixin, no MixinBooter, no external libraries required.
-- **OptiFine**: Compatible with `OptiFine_1.12_HD_U_G5` (including Fast Render and Anisotropic Filtering).
-
----
+- **Minecraft**: `1.12.2` (also tested on `1.12`)
+- **Mod Loader**: Minecraft Forge (`1.12.2`, tested on `14.21.1.2387`)
+- **Java**: Java 8+ (distributed JAR is pure Java 8 bytecode, class major version `<= 52`, tested on `1.8.0_51`)
+- **Dependencies**: None — zero Mixin, zero MixinBooter, zero external libraries
+- **OptiFine**: Compatible with `OptiFine_1.12_HD_U_G5` (including Fast Render and 4× Anisotropic Filtering)
 
 ## Building from Source
 
@@ -53,28 +71,20 @@ Building requires **JDK 17+** (Gradle compiles Java 17 source and automatically 
 ./gradlew finalJava8Jar --no-daemon
 ```
 
-The distributable Java 8 JAR will be generated at:
+The distributable Java 8 JAR will be output to:
 
 ```text
 build/libs/diorama-1.12.2-forge-<version>-java8.jar
 ```
 
----
+## Feedback & Bug Reports
 
-## 中文简介
-
-**Diorama Legacy** 是现代版 3D 斜投影小地图 Mod [**Diorama**](https://github.com/SunkenInTime/diorama) 的 **Minecraft 1.12 / 1.12.2 Forge 非官方移植版**。
-
-- **纯客户端 / 零前置 / 零 Mixin**：纯 Java 8 字节码产物，无需 MixinBooter 或其他前置库，实机兼容 OptiFine G5（含 Fast Render 与各向异性过滤）。
-- **核心功能**：4 向 3D 斜投影地图与 6 套视觉风格、GLSL 130 抗闪烁着色器、实时昼夜光照与火把暖光持久化（`OMT2`）、自动洞穴切面、16 色路点 + 视野外方向徽章 + 世界内 3D 光柱、3 套实体雷达样式、全屏大地图右键菜单与多维度支持。
-- **反馈与贡献**：请将 1.12.2 移植版的问题提交至本仓库 Issues，切勿反馈给上游原作者。
-
----
+Please report any issues with this 1.12.2 backport to the [**Diorama Legacy Issue Tracker**](https://github.com/xwk6661/Diorama-Legacy/issues). **Do not** report backport bugs to the upstream Diorama author.
 
 ## Credits & License
 
 - **Original Mod**: [SunkenInTime/diorama](https://github.com/SunkenInTime/diorama) by Dara Adedeji (MIT License)
 - **1.7.10 Legacy Architecture Inspiration**: [wufe8/diorama](https://github.com/wufe8/diorama)
-- **1.12.2 Forge Backport**: Maintained by `xwk6661`
+- **1.12.2 Forge Backport**: Maintained by [xwk6661](https://github.com/xwk6661)
 
 Licensed under the [MIT License](LICENSE).
