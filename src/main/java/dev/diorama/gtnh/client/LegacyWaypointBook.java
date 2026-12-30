@@ -7,6 +7,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -136,7 +137,7 @@ final class LegacyWaypointBook {
         try {
             writePoints(temp, points);
             checkSession(target, lock);
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            moveReplacing(temp, target);
         } catch (IOException | RuntimeException failure) {
             try {
                 Files.deleteIfExists(temp);
@@ -154,7 +155,7 @@ final class LegacyWaypointBook {
         Path temp = Files.createTempFile(target.getParent(), "diorama-waypoints-", ".tmp");
         try {
             writePoints(temp, points);
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            moveReplacing(temp, target);
         } catch (IOException | RuntimeException failure) {
             try {
                 Files.deleteIfExists(temp);
@@ -162,6 +163,14 @@ final class LegacyWaypointBook {
                 failure.addSuppressed(cleanup);
             }
             throw failure;
+        }
+    }
+
+    private static void moveReplacing(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

@@ -31,7 +31,7 @@ An unofficial **Minecraft 1.12 / 1.12.2 Forge** backport of [**Diorama**](https:
 | Open Waypoint List | `U` |
 | Toggle Minimap / Enlarge / Toggle World Waypoints | *Unbound (configurable in Controls)* |
 
-Inside the fullscreen map, press `Space` to recenter on the player, `C` to toggle cave view, `L` to open the waypoint list, or right-click anywhere on the map for quick actions.
+Inside the fullscreen map, press `Space` to recenter on the player, `C` to toggle cave view, `L` to cycle day/night lighting, `R` to rotate the 3D view (`Shift` reverses), or right-click anywhere on the map for quick actions.
 
 ---
 

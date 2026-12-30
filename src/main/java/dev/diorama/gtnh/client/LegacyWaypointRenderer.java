@@ -52,9 +52,6 @@ final class LegacyWaypointRenderer {
     private static final double NAME_DISTANCE = 48.0;
     private static final double PIN_Y_OFFSET = 1.5;
 
-    private static final int COLOR_WAYPOINT = 0xFFFFC53D;
-    private static final int COLOR_DEATH = 0xFFE5484D;
-
     private static final FloatBuffer MODELVIEW = BufferUtils.createFloatBuffer(16);
     private static final FloatBuffer PROJECTION = BufferUtils.createFloatBuffer(16);
     private static final IntBuffer VIEWPORT = BufferUtils.createIntBuffer(16);
@@ -335,11 +332,6 @@ final class LegacyWaypointRenderer {
             return String.format(Locale.ROOT, "%.1fkm", blocks / 1000.0);
         }
         return Math.round(blocks) + "m";
-    }
-
-    private static int pointColor(String name) {
-        if (name.startsWith("Death ") || name.startsWith("\u6b7b\u4ea1\u70b9 ")) return COLOR_DEATH;
-        return COLOR_WAYPOINT;
     }
 
     private static int coreColor(int rgb) {

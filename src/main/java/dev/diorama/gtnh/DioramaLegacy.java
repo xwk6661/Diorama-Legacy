@@ -11,7 +11,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 @Mod(
     modid = "diorama",
     name = "Diorama Legacy",
-    version = "0.8.1-1.12.2-beta.13",
+    version = BuildConstants.VERSION,
     clientSideOnly = true,
     acceptableRemoteVersions = "*")
 public final class DioramaLegacy {
@@ -24,6 +24,6 @@ public final class DioramaLegacy {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         proxy.init();
-        LOG.info("Diorama 1.12.2 Forge backport 0.8.1-1.12.2-beta.13 loaded (keys: M map, B new waypoint, U waypoint list).");
+        LOG.info("Diorama Legacy {} loaded (keys: M map, B new waypoint, U waypoint list).", BuildConstants.VERSION);
     }
 }

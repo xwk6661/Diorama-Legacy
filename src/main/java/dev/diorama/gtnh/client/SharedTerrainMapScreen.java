@@ -286,7 +286,7 @@ final class SharedTerrainMapScreen extends GuiScreen {
             items.add(LegacyMapMenu.Item.action(I18n.format("diorama.menu.hide_waypoint"), true, () -> {
                 if (session != null && index < session.points().size()) {
                     Point p = session.points().get(index);
-                    session.change(mc, book -> book.replace(index, new Point(p.name(), p.x(), p.y(), p.z(), false)));
+                    session.change(mc, book -> book.replace(index, new Point(p.name(), p.x(), p.y(), p.z(), false, p.color())));
                 }
             }));
             items.add(LegacyMapMenu.Item.confirmed(
@@ -456,10 +456,6 @@ final class SharedTerrainMapScreen extends GuiScreen {
             drawRect(tx - 2, ty - 1, tx + fontRenderer.getStringWidth(name) + 2, ty + fontRenderer.FONT_HEIGHT, 0xA0101418);
             drawString(fontRenderer, name, tx, ty, hovered.displayColor());
         }
-    }
-
-    private static boolean isDeathName(String name) {
-        return name != null && (name.startsWith("Death") || name.startsWith("死亡"));
     }
 
     private static void emitDiamond(BufferBuilder buf, double cx, double cy, double r, int argb) {

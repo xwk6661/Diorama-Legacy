@@ -177,7 +177,7 @@ public final class ClientCaptureLifecycle {
     private static void diag(String msg) {
         if (!msg.equals(lastDiag)) {
             lastDiag = msg;
-            LOG.info(msg);
+            LOG.debug(msg);
         }
     }
 
